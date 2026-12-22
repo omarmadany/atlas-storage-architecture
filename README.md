@@ -38,6 +38,32 @@ A storage design for an AI startup: profile its five datasets, size the RAID arr
 | `report/AIE431-Case-C-Report.docx` | Editable source of the report |
 | `slides/AIE431-Case-C-Slides.pdf` | The 10-slide presentation |
 | `slides/AIE431-Case-C-Slides.pptx` | Editable source of the deck |
+| `docs/lab-setup.md` | The lab, step by step: the VM, the disks, the array, ext4, the mount and the persistence |
+| `docs/raid-sizing.md` | Both arrays sized from capacity and IOPS, with the RAID 5 and RAID 6 comparison |
+| `docs/cost-model.md` | Overheads, prices, the tier-matched month, the baseline and the saving |
+| `docs/risks-and-lifecycle.md` | The anti-patterns this design avoids, the lifecycle rules and the other risks |
+| `docs/glossary.md` | Every term used in the report, defined as it is used here |
+| `docs/screenshots/` | The three lab screenshots |
+
+## Documentation
+
+The design is also written up in `docs/`, one file per subject, so each part can be read or corrected on its own:
+
+| Document | What it covers |
+| --- | --- |
+| [docs/lab-setup.md](docs/lab-setup.md) | The RAID 10 lab on Alpine in VirtualBox: machine and disks, network, `mdadm` install, array creation and `/proc/mdstat`, ext4 and mount, the write test, persistence, and what the lab does not prove |
+| [docs/raid-sizing.md](docs/raid-sizing.md) | The three relations, the inputs and where they come from, the checkpoint array (write-bound, 92 disks) and the cleaned-set array (capacity-bound, 11 disks) |
+| [docs/cost-model.md](docs/cost-model.md) | Overheads and course prices, the tier-matched month for a training month and an idle month, the all-hot baseline, the 82% to 85% saving, and the cross-region backup |
+| [docs/risks-and-lifecycle.md](docs/risks-and-lifecycle.md) | The nine anti-patterns with what each one costs, the lifecycle rules per dataset, and the other risks |
+| [docs/glossary.md](docs/glossary.md) | RAID levels, write penalty, erasure coding, tiers, checkpoint, spot instance and the rest |
+
+The lab screenshots are in [`docs/screenshots/`](docs/screenshots/):
+
+| Figure | Screenshot |
+| --- | --- |
+| 1. Network up, `mdadm` installed, array created, `/proc/mdstat` at 57% resync | [01-array-create-mdstat.jpg](docs/screenshots/01-array-create-mdstat.jpg) |
+| 2. ext4 on `/dev/md0`, mounted at `/mnt/raid`, `df -h` showing 3.9 GB | [02-ext4-mount-df.jpg](docs/screenshots/02-ext4-mount-df.jpg) |
+| 3. Persistence: the `ARRAY` line in `/etc/mdadm.conf` and `/dev/md0` in `/etc/fstab` | [03-persistence-mdadm-conf-fstab.jpg](docs/screenshots/03-persistence-mdadm-conf-fstab.jpg) |
 
 The rest of this README is the full design: the data tables, the RAID calculations, the architecture, the cost model and the lab demo.
 
@@ -215,7 +241,7 @@ To check that RAID 10 behaves as the sizing assumes, a small array was built wit
 | Test | `/mnt/raid/test.txt` written and read back |
 | Persistence | ARRAY line in `/etc/mdadm.conf`, `/dev/md0` in `/etc/fstab` |
 
-The lab is a proof of concept: it shows the level, the mirroring and the mount. It does not replace the sizing above, which is what decides the real counts (92 disks for the checkpoints, 11 for the cleaned sets). Screenshots of the array, the filesystem and the persistence are in Appendix A of the report.
+The lab is a proof of concept: it shows the level, the mirroring and the mount. It does not replace the sizing above, which is what decides the real counts (92 disks for the checkpoints, 11 for the cleaned sets). Screenshots of the array, the filesystem and the persistence are in Appendix A of the report and in [`docs/screenshots/`](docs/screenshots/); the commands and their output are written out in [docs/lab-setup.md](docs/lab-setup.md).
 
 ## Notes on the numbers
 
