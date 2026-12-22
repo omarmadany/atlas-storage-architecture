@@ -248,3 +248,31 @@ reboot. The report says exactly this: a live system does not keep the configurat
 - **The write penalty.** The lab shows that RAID 10 mirrors (half the raw space is usable);
   it does not measure the 7,200 IOPS that drive the checkpoint sizing. Virtual disks on one
   host would not produce a meaningful number.
+
+## 7. Screenshots
+
+Three screenshots were taken during the session. They are stored in
+[`screenshots/`](screenshots/) and are also referenced from the repository README.
+
+**Figure 1. Network up, mdadm installed, array created, `/proc/mdstat`.**
+The `udhcpc` loop, `ip link set eth0 up`, the DHCP lease, `apk add mdadm` from the v3.25
+main repository, the `mdadm -C` command, and `/proc/mdstat` showing `raid10` with
+`[4/4] [UUUU]`, 512K chunks, 2 near-copies and the write-intent bitmap while the first
+resync runs at 57%.
+
+![Network up, mdadm installed, array created and /proc/mdstat showing raid10 with 4 of 4 devices in sync](screenshots/01-array-create-mdstat.jpg)
+
+**Figure 2. ext4 on the array, mounted, with `df -h`.**
+The tail of the `mdadm` install, the array creation and `/proc/mdstat` again, then
+`mkfs.ext4` missing, `apk add e2fsprogs`, `mkfs.ext4 /dev/md0` (1,047,040 blocks,
+262,144 inodes, UUID 715b7518-…), the failed mount, `modprobe ext4`, the successful mount
+and `df -h` showing 3.9 GB total and 3.6 GB available on `/mnt/raid`.
+
+![ext4 created on /dev/md0 and mounted at /mnt/raid after loading the ext4 module](screenshots/02-ext4-mount-df.jpg)
+
+**Figure 3. Persistence: `/etc/mdadm.conf` and `/etc/fstab`.**
+The `ARRAY /dev/md0 metadata=1.2 UUID=…` line that `mdadm --detail --scan` wrote to
+`/etc/mdadm.conf`, the `/dev/md0 /mnt/raid ext4 defaults 0 2` line in `/etc/fstab`, and
+`/proc/mdstat` with the bitmap drained to `0/1 pages` after the resync finished.
+
+![mdadm.conf ARRAY line, fstab entry for /dev/md0 and /proc/mdstat after the resync](screenshots/03-persistence-mdadm-conf-fstab.jpg)
