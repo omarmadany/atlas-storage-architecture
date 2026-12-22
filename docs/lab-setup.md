@@ -131,3 +131,72 @@ Reading that line by line:
 The usable size is the check that matters: four 2 GB disks give 3.99 GiB, not 8 GB,
 because RAID 10 keeps two copies. That is `eta = 0.50`, the same overhead the checkpoint
 array pays in the sizing document.
+
+## 4. Filesystem, mount and write test
+
+The first attempt at a filesystem failed, because the live image does not ship
+`e2fsprogs`:
+
+```sh
+mkfs.ext4 /dev/md0
+# -sh: mkfs.ext4: not found
+```
+
+So it was installed the same way as `mdadm`, from the v3.25 main repository:
+
+```sh
+apk add e2fsprogs -X https://dl-cdn.alpinelinux.org/alpine/v3.25/main
+```
+
+which installed `libcom_err` 1.47.4-r0, `e2fsprogs-libs` 1.47.4-r0, `libuuid` 2.42.4-r3
+and `e2fsprogs` 1.47.4-r0 (`OK: 13.6 MiB in 41 packages`).
+
+Then the filesystem was created on the array, not on a member disk:
+
+```sh
+mkfs.ext4 /dev/md0
+```
+
+```
+mke2fs 1.47.4 (6-Mar-2025)
+Creating filesystem with 1047040 4k blocks and 262144 inodes
+Filesystem UUID: 715b7518-6309-4471-a2b6-ad02d2ca06a6
+Superblock backups stored on blocks:
+        32768, 98304, 163840, 229376, 294912, 819200, 884736
+
+Allocating group tables: done
+Writing inode tables: done
+Creating journal (16384 blocks): done
+Writing superblocks and filesystem accounting information: done
+```
+
+The first mount attempt failed:
+
+```sh
+mkdir -p /mnt/raid && mount /dev/md0 /mnt/raid && df -h /mnt/raid
+# mount: mounting /dev/md0 on /mnt/raid failed: Invalid argument
+```
+
+The live kernel had no `ext4` module loaded, so the type could not be resolved. Loading it
+and naming the type explicitly fixed it:
+
+```sh
+modprobe ext4; mount -t ext4 /dev/md0 /mnt/raid; df -h /mnt/raid
+```
+
+```
+Filesystem                Size      Used Available Use% Mounted on
+/dev/md0                  3.9G      1.0M      3.6G   0% /mnt/raid
+```
+
+`3.9G` is the 4,188,160 KiB from `/proc/mdstat`, and `1.0M` is the ext4 metadata the
+`mkfs` just wrote. The write test was a single file written and read back:
+
+```sh
+echo "raid10 ok" > /mnt/raid/test.txt
+cat /mnt/raid/test.txt
+```
+
+```
+raid10 ok
+```
