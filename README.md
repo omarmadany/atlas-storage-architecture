@@ -1,10 +1,36 @@
-# Cloud Storage System Design: Case C, AI Startup
+# Cloud Storage Architecture for a 732 TB AI Training Platform
 
-A storage design for a 732 TB AI startup, written for **AIE431 Cloud Storage Infrastructure**.
+A storage design for an AI startup: profile its five datasets, size the RAID arrays from capacity and IOPS, put each tier where it is cheapest, and price the whole system per month. Final project for AIE431 Cloud Storage Infrastructure, Case C, December 2026.
 
-The brief is one sentence long: pick a case, describe its data, then design storage that is fast enough, safe enough and cheap enough. The course rule is that the design follows the data. So this project starts from six properties of every dataset and ends with disk counts, AWS services and a monthly bill.
+## At a glance
 
-The result is a hybrid design. Active checkpoints stay on a local NVMe RAID 10 array, the vector index runs as a managed service, and the bulk data tiers from S3 Standard down to Glacier Deep Archive. It costs **$5,140 in a training month and $4,292 in an idle month, against $29,280 for an all-hot-block baseline. That is 82% to 85% cheaper.**
+| Metric | Result |
+| --- | --- |
+| Data designed for | **732 TB** across **5 datasets**, from a 500 TB raw lake down to a 2 TB vector index |
+| Checkpoint array | **92 disks on RAID 10** (write-bound: capacity asks for 8, the 7,200 IOPS of the write path ask for 90) |
+| Cleaned-set array | **11 disks on RAID 6** (capacity-bound: 100 TB at 12 TB per disk) |
+| Monthly cost | **$5,140** in a training month against **$29,280** for the all-hot-block baseline |
+| Saving | **82.4%** in a training month, 85.3% in an idle month, 85.1% across the year |
+
+## Decisions and why
+
+| Decision | Why |
+| --- | --- |
+| **RAID 10 for the checkpoint array** | Checkpoints are the only write-heavy dataset: 4,000 peak IOPS at 80% writes. RAID 10 has a write penalty of 2, RAID 6 has 6, so the same load needs 250 disks on RAID 6 and 92 on RAID 10. Half the raw space goes to the mirror, which is the right trade for a job that must never wait on a disk. |
+| **RAID 6 for the cleaned training sets** | Written once per version, then read by every job at once. Write penalty hardly matters, capacity matters a lot, and RAID 6 survives two failed disks, which is what you need with 12 TB drives where a rebuild takes hours. |
+| **Erasure coding RS(8,3) for the lake and the archive** | 600 TB is written once and read in long streams, so the small-update penalty of erasure coding never applies. Overhead is 11 / 8 = 1.375 against 3.0 for three full copies, and repairing one lost fragment reads 8 survivors instead of 10. |
+| **A managed vector service for the index** | 2 TB updated in place and queried on every search. A self-hosted index on one machine turns a failure into a multi-hour rebuild with search down; a managed service makes it a restore. OpenSearch Serverless, or Aurora PostgreSQL with pgvector when the team wants SQL next to the search. |
+
+## What this demonstrates
+
+- **Capacity planning**: usable capacity, parity and mirror overhead, and the disk count that follows from each RAID level.
+- **IOPS sizing**: peak read and write IOPS converted into a disk count through the write penalty, and the crossover point where IOPS rather than capacity sets the size.
+- **Write penalty analysis**: WP 2, 4 and 6, and the 92 / 170 / 250 disk spread for one workload on RAID 10, 5 and 6.
+- **Tiering**: hot, cold and archive classes with lifecycle rules, so 732 TB does not sit on hot block storage.
+- **Cost modelling**: raw TB from logical TB and protection overhead, priced per storage class, against a baseline and across a year of training and idle months.
+- **Disaster recovery**: what can be rebuilt and what cannot, cross-region copies under Object Lock, a five-minute RPO on checkpoints by streaming every write to S3, and restore time as a design constraint (no running job reads archive).
+
+## What is in this repo
 
 | File | What it is |
 | --- | --- |
@@ -12,6 +38,8 @@ The result is a hybrid design. Active checkpoints stay on a local NVMe RAID 10 a
 | `report/AIE431-Case-C-Report.docx` | Editable source of the report |
 | `slides/AIE431-Case-C-Slides.pdf` | The 10-slide presentation |
 | `slides/AIE431-Case-C-Slides.pptx` | Editable source of the deck |
+
+The rest of this README is the full design: the data tables, the RAID calculations, the architecture, the cost model and the lab demo.
 
 ## The case
 
