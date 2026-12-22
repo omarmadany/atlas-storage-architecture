@@ -76,3 +76,55 @@ How the rows add up:
 
 The lake, the cleaned sets and the archive cost the same in both months. That is the point
 of the design: they are storage, not compute.
+
+## 3. The baseline and the saving
+
+The baseline is the naive answer: everything on hot block storage with mirroring,
+`2.0` overhead at `$20` per TB per month.
+
+| Dataset | Logical TB | Raw TB (x 2.0) | $/TB/month | Monthly cost |
+| --- | --- | --- | --- | --- |
+| Raw data lake | 500 | 1,000.0 | 20 | 20,000.00 |
+| Cleaned training sets | 100 | 200.0 | 20 | 4,000.00 |
+| Model checkpoints | 50 | 100.0 | 20 | 2,000.00 |
+| Vector database | 2 | 4.0 | 20 | 80.00 |
+| Archived old models | 80 | 160.0 | 20 | 3,200.00 |
+| **Total** | **732** | **1,464.0** | - | **29,280.00** |
+
+The saving:
+
+| Comparison | Arithmetic | Result |
+| --- | --- | --- |
+| Training month | `29,280.00 - 5,140.43` | **$24,139.57 less, 82.4% cheaper** |
+| Idle month | `29,280.00 - 4,292.31` | **$24,987.69 less, 85.3% cheaper** |
+| The year (1 training + 11 idle months) | `5,140.43 + 11 x 4,292.31 = 52,355.84` against `12 x 29,280.00 = 351,360.00` | **$299,004.16 less, 85.1%** |
+
+Most of the saving comes from the 350 TB of lake data and the 80 TB of archived models that
+would otherwise sit on hot block storage: those two rows alone are 23,200.00 of the 29,280.00
+baseline.
+
+Compute is deliberately not in the table. The GPUs are spot instances billed only while a
+job runs, so an idle month carries no GPU cost at all. The one place a GPU-hour rate appears
+is the checkpoint-streaming argument ($1.50 per GPU-hour, about $4,400 a year), and it is
+kept out of the storage comparison.
+
+### Backups
+
+Only the data that cannot be rebuilt is copied off the primary system. The raw lake can be
+ingested again; the checkpoints and the index cannot. So the 52 TB of checkpoints and index
+go to S3 in another region under Object Lock:
+
+```
+52 x 1.375 x $2.50 = $178.75 per month
+```
+
+With the same protection applied to the baseline (52 TB at `2.0 x $20`), the comparison
+becomes:
+
+| | Protected design | Protected baseline |
+| --- | --- | --- |
+| Training month | 5,140.43 + 178.75 = **$5,319.18** | **$31,360.00** |
+| Idle month | 4,292.31 + 178.75 = **$4,471.06** | **$31,360.00** |
+| Saving | 83.0% to 85.7% | - |
+
+The saving survives the extra copy: between 83.0% and 85.7% depending on the month.
