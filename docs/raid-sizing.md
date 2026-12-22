@@ -122,3 +122,70 @@ RAID 5 would need 170 disks and RAID 6 would need 250, against 92 for RAID 10. E
 parity block adds another disk operation to every small write, and the disk count follows
 the write penalty almost linearly. The mirroring cost of RAID 10 (half the raw space) is
 the cheap side of this trade for a job that must never wait on a disk.
+
+## 4. Example 2: cleaned training sets (capacity-bound, RAID 6)
+
+**Given.** 100 TB of cleaned sets, `d = 12 TB`, peak 600 IOPS after caching at 95% read and
+5% write, `WP = 6`.
+
+```
+R = 600 x 0.95 = 570 read IOPS
+W = 600 x 0.05 = 30 write IOPS
+```
+
+**Disks for capacity.** RAID 6 uses two disks for parity, so `n = U + 2`.
+
+```
+U >= 100 / 12 = 8.33  ->  U = 9
+n(capacity) = 9 + 2 = 11
+```
+
+**Disks for IOPS.**
+
+```
+n x 80 >= 570 + 30 x 6 = 570 + 180 = 750
+n >= 750 / 80 = 9.375  ->  n(IOPS) = 10
+```
+
+**Take the larger and round.**
+
+```
+n = max(11, 10) = 11   ->  RAID 6 needs at least 4 disks, so no further rounding
+```
+
+**Check.**
+
+```
+U = 9
+C = 9 x 12 = 108 TB           (>= 100 TB)
+eta = 9 / 11 = 0.82
+IOPS = 11 x 80 = 880          (>= 750)
+```
+
+**Result.** 11 disks, sized by capacity. Here the two limits are close: 11 disks for space
+and 10 for IOPS, so the array is only just capacity-bound.
+
+The cleaned sets are the opposite case from the checkpoints: written once per version and
+then read by every job at once, so the write penalty barely matters and capacity matters a
+lot. RAID 6 also survives two failed disks, which matters with 12 TB drives, because a
+rebuild takes hours and a second disk can fail during it.
+
+## 5. Both results side by side
+
+| | Checkpoints | Cleaned sets |
+| --- | --- | --- |
+| Level | RAID 10 | RAID 6 |
+| Logical size | 50 TB | 100 TB |
+| Disk size | 16 TB | 12 TB |
+| Peak IOPS | 4,000 (20 / 80) | 600 (95 / 5) |
+| `WP` | 2 | 6 |
+| `n` for capacity | 8 | 11 |
+| `n` for IOPS | 90 | 10 |
+| Final `n` | **92** | **11** |
+| `eta` | 0.50 | 0.82 |
+| Bound by | write IOPS | capacity |
+
+Both arrays end up with far more usable space than the dataset needs: 736 TB for a 50 TB
+dataset, and 108 TB for a 100 TB dataset. That is the price of protection plus the course
+assumption of 80 IOPS per disk. The lab in [lab-setup.md](lab-setup.md) is the small
+physical check that RAID 10 really does halve the raw space: four 2 GB disks give 3.99 GiB.
