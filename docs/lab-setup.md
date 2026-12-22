@@ -78,3 +78,56 @@ OK: 12.7 MiB in 37 packages
 ```
 
 with `mdadm 4.6-r0` as the version that landed.
+
+## 3. Creating the array
+
+The array was created in one command. `-l 10` is the level, `-n 4` the number of member
+disks, `-c 512` the chunk size in KiB, and the four devices follow:
+
+```sh
+mdadm -C /dev/md0 -l 10 -n 4 -c 512 /dev/sda /dev/sdb /dev/sdd /dev/sde
+```
+
+`mdadm` then asked one question:
+
+```
+To optimize recovery speed, it is recommended to enable write-intent bitmap, do you want to enable it now? [y/N]? y
+mdadm: Defaulting to version 1.2 metadata
+mdadm: array /dev/md0 started.
+```
+
+The write-intent bitmap was enabled, so a disk that drops out can be re-added and only the
+dirty regions are resynced instead of the whole member. The metadata is version 1.2, which
+is stored at the start of each member.
+
+Immediately after creation the array is resyncing its mirrors:
+
+```sh
+cat /proc/mdstat
+```
+
+```
+Personalities : [raid10]
+md0 : active raid10 sde[3] sdd[2] sdb[1] sda[0]
+      4188160 blocks super 1.2 512K chunks 2 near-copies [4/4] [UUUU]
+      [==========>..........]  resync = 57.3% (2401216/4188160) finish=0.5min speed=52394K/sec
+      bitmap: 1/1 pages [4KB], 65536KB chunk
+
+unused devices: <none>
+```
+
+Reading that line by line:
+
+| Field | Meaning in this lab |
+| --- | --- |
+| `active raid10` | the array is assembled and running at level 10 |
+| `sde[3] sdd[2] sdb[1] sda[0]` | the four members with their device roles |
+| `4188160 blocks` | 4,188,160 KiB = 3.99 GiB usable, i.e. half of the 4 x 2 GB raw |
+| `512K chunks 2 near-copies` | a 512K chunk, and each chunk mirrored to a near copy |
+| `[4/4] [UUUU]` | 4 of 4 devices present and up, none failed |
+| `resync = 57.3%` | the first mirror sync, about half a minute, at roughly 52 MB/s |
+| `bitmap: 1/1 pages` | the write-intent bitmap is active |
+
+The usable size is the check that matters: four 2 GB disks give 3.99 GiB, not 8 GB,
+because RAID 10 keeps two copies. That is `eta = 0.50`, the same overhead the checkpoint
+array pays in the sizing document.
