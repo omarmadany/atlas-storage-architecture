@@ -32,3 +32,49 @@ Two details matter for reading the screenshots later:
 - The live image runs from RAM. Nothing written to the filesystem of the running system
   survives a reboot, which is why the persistence step in section 5 has to be written
   down by hand.
+
+## 2. Network and installing mdadm
+
+The live image came up with no usable network. `udhcpc` (the DHCP client) was running in a
+loop and failing, because the interface was down:
+
+```
+udhcpc: read error: Network is down, reopening socket
+```
+
+The loop was stopped with `Ctrl+C`, the interface brought up, and DHCP run once in the
+foreground with a short timeout:
+
+```sh
+ip link set eth0 up
+udhcpc -i eth0 -n -t 3 -T 3
+```
+
+That produced a lease:
+
+```
+udhcpc: broadcasting discover
+udhcpc: broadcasting select for 10.0.2.15, server 10.0.2.2
+udhcpc: lease of 10.0.2.15 obtained from 10.0.2.2, lease time 86400
+```
+
+`10.0.2.15` with server `10.0.2.2` is VirtualBox's default NAT network, so the guest could
+now reach the package mirrors.
+
+The live image has no repository configured, so the repository was given on the command
+line with `-X` instead of writing `/etc/apk/repositories`:
+
+```sh
+apk add mdadm -X https://dl-cdn.alpinelinux.org/alpine/v3.25/main
+```
+
+The install pulled 9 packages: `libeconf` 0.8.8-r0, `libblkid` 2.42.4-r3, `libmount` 2.42.4-r3,
+`ncurses-terminfo-base` 6.6_p20261114-r0, `libncursesw` 6.6_p20261114-r0, `libsmartcols`
+2.42.4-r3, `lsblk` 2.42.4-r3, `mdadm` 4.6-r0 and `mdadm-openrc` 4.6-r0. It ran the `busybox`
+trigger and finished with:
+
+```
+OK: 12.7 MiB in 37 packages
+```
+
+with `mdadm 4.6-r0` as the version that landed.
