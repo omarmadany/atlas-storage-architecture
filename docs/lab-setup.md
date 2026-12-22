@@ -200,3 +200,51 @@ cat /mnt/raid/test.txt
 ```
 raid10 ok
 ```
+
+## 5. Persistence across a reboot
+
+Two things are needed for the array to come back on its own: the array definition, and the
+mount.
+
+**Array definition.** `mdadm --detail --scan` prints an `ARRAY` line that can be appended to
+`/etc/mdadm.conf`. The line written in the lab was:
+
+```
+ARRAY /dev/md0 metadata=1.2 UUID=032d8ff5:5f96f130b:89525b31:eed26acd
+```
+
+The UUID is the array's, so `mdadm` finds the members by UUID at boot instead of by device
+name. That matters because `/dev/sda` and friends can be renamed between boots.
+
+**Mount.** One line in `/etc/fstab`, after the distribution's own entries:
+
+```
+/dev/md0        /mnt/raid       ext4    defaults        0 2
+```
+
+`defaults` for options, and `0 2` for dump and fsck order.
+
+After the resync finished, `/proc/mdstat` showed the bitmap drained and no resync running:
+
+```
+md0 : active raid10 sde[3] sdd[2] sdb[1] sda[0]
+      4188160 blocks super 1.2 512K chunks 2 near-copies [4/4] [UUUU]
+      bitmap: 0/1 pages [0KB], 65536KB chunk
+```
+
+**The caveat.** Alpine's live image keeps the root filesystem in RAM, so `/etc/mdadm.conf`
+and `/etc/fstab` are lost on reboot. Writing those two files shows the correct content and
+the correct syntax, and on an installed system they are what makes the array assemble and
+mount automatically. In the lab session itself, the array had to be re-created after a
+reboot. The report says exactly this: a live system does not keep the configuration.
+
+## 6. What the lab does not cover
+
+- **Scale.** Four 2 GB disks, not the 92 disks of the checkpoint array. The lab checks the
+  level and the mount, not the IOPS arithmetic.
+- **A real disk failure.** No member was pulled during the session, so a degraded rebuild
+  was not timed. The sizing assumes a rebuild on 12 TB disks takes hours; that figure comes
+  from the design discussion, not from this lab.
+- **The write penalty.** The lab shows that RAID 10 mirrors (half the raw space is usable);
+  it does not measure the 7,200 IOPS that drive the checkpoint sizing. Virtual disks on one
+  host would not produce a meaningful number.
