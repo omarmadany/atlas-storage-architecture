@@ -63,3 +63,62 @@ stated here because every result depends on them:
 The 80 IOPS per disk is the one assumption that inflates both arrays. With real NVMe
 numbers the disk count would collapse to the capacity count. It is kept so that every
 step can be checked by hand.
+
+## 3. Example 1: model checkpoints (write-bound, RAID 10)
+
+**Given.** 50 TB of checkpoints, `d = 16 TB`, peak 4,000 IOPS at 20% read and 80% write,
+`WP = 2`.
+
+```
+R = 4,000 x 0.20 = 800 read IOPS
+W = 4,000 x 0.80 = 3,200 write IOPS
+```
+
+**Disks for capacity.** RAID 10 keeps half the disks as copies, so `U = n / 2` and
+`C = U x d`.
+
+```
+U >= 50 / 16 = 3.125  ->  U = 4
+n(capacity) = 2 x 4 = 8
+```
+
+**Disks for IOPS.**
+
+```
+n x 80 >= R + W x WP = 800 + 3,200 x 2 = 800 + 6,400 = 7,200
+n >= 7,200 / 80 = 90
+```
+
+**Take the larger and round.**
+
+```
+n = max(8, 90) = 90   ->  RAID 10 needs an even number  ->  n = 92
+```
+
+**Check.**
+
+```
+U = 92 / 2 = 46
+C = 46 x 16 = 736 TB          (>= 50 TB, so capacity is satisfied many times over)
+eta = 46 / 92 = 0.50
+IOPS = 92 x 80 = 7,360        (>= 7,200, so the write path is satisfied)
+```
+
+**Result.** 92 disks. Capacity alone needs 8; the write path needs 92. The array is
+write-bound by a factor of more than ten.
+
+### The same load on RAID 5 and RAID 6
+
+Keeping `R = 800` and `W = 3,200` and changing only `WP` shows why a write-heavy dataset
+cannot use parity RAID:
+
+| RAID level | WP | `R + W x WP` | `n` for IOPS | Final `n` |
+| --- | --- | --- | --- | --- |
+| RAID 10 | 2 | 800 + 6,400 = 7,200 | 7,200 / 80 = 90 | **92** (even) |
+| RAID 5 | 4 | 800 + 12,800 = 13,600 | 13,600 / 80 = 170 | **170** |
+| RAID 6 | 6 | 800 + 19,200 = 20,000 | 20,000 / 80 = 250 | **250** |
+
+RAID 5 would need 170 disks and RAID 6 would need 250, against 92 for RAID 10. Each extra
+parity block adds another disk operation to every small write, and the disk count follows
+the write penalty almost linearly. The mirroring cost of RAID 10 (half the raw space) is
+the cheap side of this trade for a job that must never wait on a disk.
